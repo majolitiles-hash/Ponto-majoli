@@ -1,54 +1,20 @@
-export const today = () => new Date().toISOString().slice(0, 10);
+import { lisboa } from "../../supabase/functions/_shared/calculo.ts";
 
-export const nowStr = () => new Date().toTimeString().slice(0, 5);
+export { fmtHoras, fmtEuro, fmtData, NOMES_MESES, ROTULO_ESTADO, CATEGORIAS_JUSTIFICACAO, lisboa } from "../../supabase/functions/_shared/calculo.ts";
 
-export const parseTime = (t) => {
-  if (!t) return null;
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+export const hoje = () => lisboa(new Date()).data;
+export const horaDe = (ts) => lisboa(ts).hora;
+export const mesAtual = () => hoje().slice(0, 7);
+export const mesAnterior = () => {
+  const [a, m] = mesAtual().split("-").map(Number);
+  return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
 };
-
-export const diffMin = (a, b) => {
-  const pa = parseTime(a),
-    pb = parseTime(b);
-  if (pa == null || pb == null) return 0;
-  return Math.max(0, pb - pa);
+export const fmtDataLonga = (iso) => {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
 };
-
-export const fmtHours = (min) => {
-  if (!min || min <= 0) return "0h 00m";
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
-  return `${h}h ${String(m).padStart(2, "0")}m`;
-};
-
-export const calcTotal = (r) => {
-  let total = 0;
-  const manha = diffMin(r.entrada, r.saida_almoco);
-  const tarde = diffMin(r.volta_almoco, r.saida);
-  const semAlmoco = diffMin(r.entrada, r.saida);
-  if (r.saida_almoco && r.volta_almoco) {
-    total = manha + tarde;
-  } else if (!r.saida_almoco && !r.volta_almoco && r.saida) {
-    total = semAlmoco;
-  } else if (r.saida_almoco && !r.volta_almoco) {
-    total = manha;
-  } else if (!r.saida_almoco && r.volta_almoco) {
-    total = tarde;
-  }
-  return total;
-};
-
-export const fmtDate = (d) => {
-  const [y, m, day] = d.split("-");
-  return `${day}/${m}/${y}`;
-};
-
-const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-export const getDow = (dateStr) => {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return weekdays[new Date(y, m - 1, d).getDay()];
-};
+export const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+export const mapaUrl = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 export const C = {
   navy: "#1B3A6B",
@@ -61,7 +27,24 @@ export const C = {
   grayMid: "#9AAAC4",
   text: "#1A2340",
   textLight: "#4A5878",
-  green: "#22C55E",
-  red: "#EF4444",
-  yellow: "#F59E0B",
+  green: "#16A34A",
+  red: "#DC2626",
+  yellow: "#D97706",
+};
+
+export const COR_ESTADO = {
+  trabalhado: C.green,
+  em_curso: C.navyLight,
+  incompleto: C.red,
+  falta_injustificada: C.red,
+  justificacao_pendente: C.yellow,
+  falta_justificada: C.textLight,
+  ferias: C.navyLight,
+  baixa: C.navyLight,
+  ausencia: C.navyLight,
+  feriado: C.grayMid,
+  folga: C.grayMid,
+  sem_registo: C.yellow,
+  futuro: C.grayMid,
+  fora_periodo: C.grayMid,
 };

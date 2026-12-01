@@ -1,0 +1,28 @@
+project_id = "ponto-majoli"
+
+# Configuração mínima para `supabase functions deploy`.
+# As funções verificam a sessão/segredo elas próprias (para aceitar o pg_cron e o preflight CORS).
+[functions.admin-funcionarios]
+verify_jwt = false
+
+[functions.alertas]
+verify_jwt = false
+
+[functions.fechamento]
+verify_jwt = false
+
+# O app não usa Realtime nem Studio; desligados para o ambiente local arrancar mais leve.
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[auth]
+# Só o admin cria contas (via Edge Function com service role).
+enable_signup = false
+
+[auth.email]
+# Atenção: aqui enable_signup = false desligaria o login por email. O bloqueio de registos é o de [auth].
+enable_signup = true
+enable_confirmations = false
