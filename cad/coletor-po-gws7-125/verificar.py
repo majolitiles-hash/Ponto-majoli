@@ -1,52 +1,52 @@
-import math, numpy as np
+import math, sys, numpy as np
 from manifold3d import Manifold
-from coletor import build, P, to_tm, parse_args
+from coletor import build, P, parse_args
 
-def check(P, verbose=True):
-    body, ring, g = build(P)
+def run(P):
+    parts, g = build(P)
+    sh, du, ring, ad = parts["coletor"], parts["duto"], parts["anel"], parts["adaptador_montado"]
     R = []
-    def ok(name, cond, val=""):
-        R.append((name, bool(cond), val))
-    ok("coletor: 1 sólido válido", len(body.decompose()) == 1 and body.status().name == 'NoError', f"vol={body.volume()/1000:.1f} cm³")
-    ok("anel: 1 sólido válido", len(ring.decompose()) == 1, f"vol={ring.volume()/1000:.1f} cm³")
-    blade = Manifold.cylinder(P['bt'], P['R_blade'], P['R_blade'], 256).translate([0, 0, -P['bt']])
-    gap = body.min_gap(blade, 20)
-    ok("folga mínima coletor-disco >= 3 mm", gap >= 3.0, f"{gap:.2f} mm")
-    path = Manifold.cylinder(80, P['R_blade'] + 0.5, P['R_blade'] + 0.5, 256).translate([0, 0, -80])
-    v = (body ^ path).volume()
-    ok("disco sai pela frente sem desmontar coletor", v < 1e-3, f"interferência {v:.3f} mm³")
-    ov = (body ^ ring).volume()
-    ok("anel x coletor sem sobreposição", ov < 1e-3, f"{ov:.3f} mm³")
-    bb = body.bounding_box()
-    ok("coletor não passa da face da placa (imprime deitado, sem bater na cabeça)", bb[5] <= g['Pt'] + 1e-6, f"zmax={bb[5]:.2f} Pt={g['Pt']:.2f}")
-    rb = ring.bounding_box()
-    ok("anel encosta na face da cabeça (D_sb)", abs(rb[5] - P['D_sb']) < 1e-6, f"zmax={rb[5]:.2f}")
-    # colisão com motor: prisma |x|<head_halfw, y<-30, z>Pt-? (motor acima da placa) -> coletor só até Pt
-    motor = Manifold.cube([2*P['head_halfw'], 300, 100]).translate([-P['head_halfw'], -330, g['Pt'] + 0.01])
-    ok("sem colisão com envelope do motor", (body ^ motor).volume() < 1e-3)
-    # áreas de passagem ao longo do canal (cortes perpendiculares a y)
-    inner_area = []
-    for y in [-10, -30, -46, -60, -75, -85, -100, -118, -140]:
-        # sólido "ar" = caixa delimitada menos coletor, área do corte dentro do envelope do duto
-        sl = body.rotate([90, 0, 0])  # y -> z
-        # corte por plano: área do furo = área do envelope convexo do corte - área de material
-        cs = body.slice(0) if False else None
-        inner_area.append(y)
-    port_area = math.pi * P['duct_ri']**2
-    for name, c, val in R:
-        if verbose: print(("OK  " if c else "FALHA ") + name, val)
-    return all(c for _, c, _ in R), body, ring, g
+    ok = lambda n, c, v="": R.append((n, bool(c), v))
+    for n in ("coletor", "duto", "anel", "adaptador"):
+        m = parts[n]
+        ok(f"{n}: 1 sólido válido", len(m.decompose()) == 1 and m.status().name == "NoError", f"{m.volume()/1000:.1f} cm³")
+    blade = Manifold.cylinder(P["bt"], P["R_blade"], P["R_blade"], 256).translate([0, 0, -P["bt"]])
+    allp = sh + du + ring
+    ok("folga disco -> qualquer peça >= 3 mm", allp.min_gap(blade, 20) >= 3.0, f"{allp.min_gap(blade, 20):.2f} mm")
+    path = Manifold.cylinder(80, P["R_blade"] + 0.5, P["R_blade"] + 0.5, 256).translate([0, 0, -80])
+    ok("disco sai pela frente sem desmontar nada", (allp ^ path).volume() < 1e-3)
+    pairs = [("coletor", "duto"), ("coletor", "anel"), ("duto", "anel"), ("duto", "adaptador_montado"), ("coletor", "adaptador_montado")]
+    for a, b in pairs:
+        v = (parts[a] ^ parts[b]).volume()
+        ok(f"sem sobreposição {a} x {b}", v < 0.01, f"{v:.3f} mm³")
+    ok("coletor todo abaixo da face Pt (base plana)", sh.bounding_box()[5] <= g["Pt"] + 1e-6)
+    ok("duto todo acima da face Pt (base plana)", du.bounding_box()[2] >= g["Pt"] - 1e-6)
+    ok("anel encosta na face da cabeça", abs(ring.bounding_box()[5] - P["D_sb"]) < 1e-6)
+    # envelope da máquina (estimado: cabeça = caixa, motor = cilindro)
+    hw, D = P["head_halfw"], P["D_sb"]
+    head = Manifold.cube([2 * hw, 90, 80]).translate([-hw, -45, D])
+    mr = P["motor_d"] / 2
+    motor = Manifold.cylinder(300, mr, mr, 96).rotate([90, 0, 0]).translate([0, -40, P["motor_zb"] + mr])
+    mach = head + motor
+    gap = (du + ad).min_gap(mach, 30)
+    ok("duto/adaptador não colidem com cabeça/motor (folga >= 2 mm)", gap >= 2.0, f"folga {gap:.1f} mm")
+    # área de passagem ao longo do duto
+    port = math.pi * P["duct_ri"] ** 2
+    rot_du, rot_ad = du.rotate([90, 0, 0]), ad.rotate([90, 0, 0])
+    y_tip = P["y_end"] - P["spig_len"]
+    def parea(poly): x, y = poly[:, 0], poly[:, 1]; return 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+    areas = []
+    for y in [-60, -70, -85, -100, -115, -125, -140, -150, -165]:
+        rot = rot_du if y > y_tip else rot_ad   # quem forma a parede do canal nessa altura
+        polys = [np.asarray(q) for q in rot.slice(y).to_polygons()]
+        pa = [parea(q) for q in polys]
+        areas.append((y, (max(pa) - sum(pa)) if pa else 0.0))   # ar = contorno externo - material
+    mn = min(a for _, a in areas)
+    ok("área de passagem do duto >= 95% do bocal Ø29", mn >= 0.95 * port, f"mín {mn:.0f} / {port:.0f} mm²")
+    for n, c, v in R: print(("OK    " if c else "FALHA ") + n, v)
+    print("áreas (y, mm²):", [(y, round(a)) for y, a in areas])
+    print("RESULTADO:", "TUDO OK" if all(c for _, c, _ in R) else "HÁ FALHAS")
+    return parts, g
 
 if __name__ == "__main__":
-    import sys; parse_args(sys.argv[1:])
-    good, body, ring, g = check(P)
-    print("\nSeções do canal (área de ar fechada, mm²) — bocal Ø29 = %.0f mm²" % (math.pi*14.5**2))
-    rot = body.rotate([90, 0, 0])   # y -> z  (z' = y)
-    def parea(poly):
-        x, y = poly[:,0], poly[:,1]
-        return 0.5*np.sum(x*np.roll(y,-1)-np.roll(x,-1)*y)
-    for y in [-5, -25, -45, -50, -60, -75, -90, -110, -130]:
-        polys = [np.asarray(p) for p in rot.slice(y).to_polygons()]
-        holes = sum(-parea(p) for p in polys if parea(p) < 0)
-        print(f"  y={y:5d}: {holes:6.0f}")
-    print("\nRESULTADO:", "TUDO OK" if good else "HÁ FALHAS")
+    parse_args(sys.argv[1:]); run(P)
