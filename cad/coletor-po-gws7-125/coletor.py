@@ -21,7 +21,7 @@ import trimesh
 
 P = dict(
     # ============ MEDIR NA SUA MÁQUINA (valores atuais = estimativa) ============
-    D_c   = 50.0,   # Ø do colar do veio
+    D_c   = 43.0,   # Ø do colar do veio — MEDIDO 43,00 (3 posições)
     D_sb  = 20.0,   # face da cabeça (encosto do colar) -> face traseira do disco montado
     L_col = 12.0,   # comprimento útil do colar
     head_halfw = 36.0,  # metade da largura da cabeça (caixa de engrenagens)
