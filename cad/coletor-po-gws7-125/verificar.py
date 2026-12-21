@@ -11,10 +11,10 @@ def run(P, modo="corte"):
     for n in ("coletor", "duto", "anel", "adaptador"):
         m = parts[n]
         ok(f"{n}: 1 sólido válido", len(m.decompose()) == 1 and m.status().name == "NoError", f"{m.volume()/1000:.1f} cm³")
-    blade = Manifold.cylinder(g["tool1"] - g["tool0"], P["R_blade"], P["R_blade"], 256).translate([0, 0, g["tool0"]])
+    blade = Manifold.cylinder(g["tool1"] - g["tool0"], g["tool_r"], g["tool_r"], 256).translate([0, 0, g["tool0"]])
     allp = sh + du + ring
     ok("folga disco/prato -> qualquer peça >= 3 mm", allp.min_gap(blade, 20) >= 3.0, f"{allp.min_gap(blade, 20):.2f} mm")
-    path = Manifold.cylinder(80, P["R_blade"] + 0.5, P["R_blade"] + 0.5, 256).translate([0, 0, g["tool1"] - 80])
+    path = Manifold.cylinder(80, g["tool_r"] + 0.5, g["tool_r"] + 0.5, 256).translate([0, 0, g["tool1"] - 80])
     ok("disco/prato sai pela frente sem desmontar nada", (allp ^ path).volume() < 1e-3)
     pairs = [("coletor", "duto"), ("coletor", "anel"), ("duto", "anel"), ("duto", "adaptador_montado"), ("coletor", "adaptador_montado")]
     for a, b in pairs:

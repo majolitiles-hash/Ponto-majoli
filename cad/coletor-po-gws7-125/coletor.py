@@ -31,29 +31,28 @@ P = dict(
     D_hp  = 45.0,   # [POLIMENTO] face da cabeça -> face de trabalho da lixa montada no prato <-- MEDIR
     backer_t = 15.0,# [POLIMENTO] espessura do prato+lixa na borda (Ø125)               <-- MEDIR
     # ============ projeto ============
-    R_blade = 62.5,
+    R_blade = 57.5,   # disco de corte Ø115 (informado)
+    R_pad   = 50.0,   # prato + lixa Ø100 (informado)
     clr_r   = 5.0,
     t       = 2.4,
     plate_t = 3.5,
     L_ring  = 12.0,
     flange_t= 4.0,
     open_from = 70.0, open_to = 180.0,  # setor aberto (graus, anti-horário a partir de +x)
-    hub_r_open = 44.0,
     front_ext = 9.0,  # parede passa 9 mm além da face do disco
-    lip_in    = 3.5,  # lábio dobra 3.5 mm p/ dentro (R_lip = 64)
+    lip_in    = 3.5,  # lábio dobra 3.5 mm p/ dentro (R_lip = disco + 1.5)
     duct_x  = 55.0,
     duct_ri = 14.5,   # Ø29 interno
     duct_ro = 17.5,
-    open_x0 = 46.0, open_y0 = 0.0,    # janela de captação na placa (x>=open_x0, y<=open_y0, r<R_i)
+    open_x0 = 42.0, open_y0 = 0.0,    # janela de captação na placa (x>=open_x0, y<=open_y0, r<R_i)
     plen_h  = 16.0,   # altura interna da câmara sobre a janela
     y_round = -85.0, y_end = -118.0, spig_len = 28.0,
-    bolt_pcd= 72.0,
     # polimento
     pol_open_from = 55.0, pol_open_to = 125.0,  # abertura de 70° no nariz p/ trabalhar a borda/bisel
     pol_recess = 2.0,  # saia fica 2 mm atrás da face da lixa
-    pol_lip_in = 1.5,
+    pol_lip_gap = 3.3,  # lábio do polimento fecha até 3 mm do prato (vira câmara anelar acima)
 )
-SCREWS = [(55.0, 9.0), (36.0, -48.0), (40.0, -28.0)]   # M3 coletor<->duto
+SCREWS = [(55.0, 9.0), (18.0, -52.0), (37.0, -28.0)]   # M3 coletor<->duto
 
 
 def geo_of(p, modo="corte"):
@@ -64,14 +63,17 @@ def geo_of(p, modo="corte"):
         z_f = -p.bt - p.front_ext
         z_end = z_f - lip - 0.8
         tool = (-p.bt, 0.0)                          # disco: faixa z ocupada
+        tool_r = p.R_blade
     else:
-        lip = p.pol_lip_in
+        lip = R_i - (p.R_pad + p.pol_lip_gap)
         z_pad = p.D_sb - p.D_hp                      # face de trabalho da lixa
         z_end = z_pad + p.pol_recess
         z_f = z_end + lip + 0.8
         tool = (z_pad, z_pad + p.backer_t)
+        tool_r = p.R_pad
     return dict(Pt=Pt, Pb=Pt - p.plate_t, R_i=R_i, R_o=R_i + p.t, R_lip=R_i - lip, lip=lip,
-                z_f=z_f, z_end=z_end, zc=Pt + 19.0, tool0=tool[0], tool1=tool[1])
+                z_f=z_f, z_end=z_end, zc=Pt + 19.0, tool0=tool[0], tool1=tool[1], tool_r=tool_r,
+                r_bolt=p.D_c / 2 + 0.15 + 8.25, fl_r=p.D_c / 2 + 0.15 + 12.75)
 
 
 def build(P, modo="corte"):
@@ -99,7 +101,7 @@ def build(P, modo="corte"):
     sh = outer - inner
     # setor aberto
     of, ot = (p.open_from, p.open_to) if modo == "corte" else (p.pol_open_from, p.pol_open_to)
-    sh = sh - (sector(of, ot, -100, 100) - cyl(p.hub_r_open, -101, 101))
+    sh = sh - (sector(of, ot, -100, 100) - cyl(g["fl_r"] + 2.0, -101, 101))
     # janela de captação na placa
     win = box(p.open_x0, 200, -200, p.open_y0, Pb - 1, Pt + 1) ^ cyl(R_i - 0.01, Pb - 1, Pt + 1)
     # boca em funil: janela abre 2.5 mm a 45° no lado do disco (imprime sem suporte)
@@ -108,19 +110,23 @@ def build(P, modo="corte"):
                                   box(p.open_x0 - fl, 200, -200, p.open_y0 + fl, Pb - 1, Pb - 1 + 0.01)]) ^ cyl(R_i - 0.01, Pb - 1.5, Pt + 1)
     sh = sh - win - (funnel ^ box(-300, 300, -300, 300, Pb - 1, Pt - 1.0))
     # defletor ("dente") logo após a janela: rampa na zona frontal + barreira até a placa
-    rr0, rr1 = (64.5 if modo == "corte" else 66.2), R_i + 0.5
+    tr = g["tool_r"]
+    rr0 = tr + 2.0 if modo == "corte" else tr + 3.6      # zona frontal (na frente do disco) / prato
+    rr_up = tr + 3.7                                      # zona ao lado do disco/prato: >= 3 mm de folga
+    rr1 = R_i + 0.5
     zt = -5.5 if modo == "corte" else z_end + 0.4 * (Pb - z_end)
     def plank(a, z0, z1, r0):
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
         return Manifold.batch_hull([Manifold.cube([0.01, 0.01, z1 - z0]).translate([r * c, r * s, z0]) for r in (r0, rr1)])
-    ramp = Manifold.batch_hull([plank(-48, z_end, z_end + 0.3, rr0), plank(-56, z_end, zt, rr0)])
-    dam = Manifold.batch_hull([plank(-56, z_end, zt, rr0), plank(-59, z_end, zt, rr0)]) + \
-          Manifold.batch_hull([plank(-56, zt, Pb + 0.2, 65.6 if modo == "corte" else 66.2), plank(-59, zt, Pb + 0.2, 65.6 if modo == "corte" else 66.2)])
+    ramp = Manifold.batch_hull([plank(-46, z_end, z_end + 0.3, rr0), plank(-56, z_end, zt, rr0)])
+    dam = Manifold.batch_hull([plank(-56, z_end, zt, rr0), plank(-60, z_end, zt, rr0)]) + \
+          Manifold.batch_hull([plank(-56, zt, Pb + 0.2, rr_up), plank(-60, zt, Pb + 0.2, rr_up)])
     sh = sh + ((ramp + dam) ^ cyl(R_i + 0.3, z_end, Pt))
     # furo central + furos do anel (escareados do lado do disco)
     sh = sh - cyl(p.D_c / 2 + 1.0, -50, 50)
     holes = []
-    pts_ring = [(p.bolt_pcd / 2 * math.cos(math.radians(45 + 90 * k)), p.bolt_pcd / 2 * math.sin(math.radians(45 + 90 * k))) for k in range(4)]
+    rb = g["r_bolt"]
+    pts_ring = [(rb * math.cos(math.radians(45 + 90 * k)), rb * math.sin(math.radians(45 + 90 * k))) for k in range(4)]
     for (x, y) in pts_ring + SCREWS:
         holes.append(cyl(1.7, Pb - 1, Pt + 1, seg=32).translate([x, y, 0]))
         holes.append(cyl(1.7, Pb - 0.01, Pb + 1.75, 3.45, seg=32).translate([x, y, 0]))
@@ -147,7 +153,7 @@ def build(P, modo="corte"):
     i_D = lambda y: D_sec(p.duct_ri, Pt + p.t, p.duct_ri + 2.0, y)
     flange = Manifold.batch_hull([cyl(5.0, Pt, Pt + p.flange_t, seg=32).translate([x, y, 0]) for x, y in SCREWS] +
                                  [box(x0 - 3, x1 + 3, y0, y1 + 3, Pt, Pt + p.flange_t)])
-    flange = (flange ^ cyl(R_o, Pt, Pt + p.flange_t)) - cyl(43.0, Pt - 1, Pt + 10)
+    flange = (flange ^ cyl(R_o, Pt, Pt + p.flange_t)) - cyl(g["fl_r"] + 1.0, Pt - 1, Pt + 10)
     du_o = Manifold.batch_boolean([o_plen, flange,
                                    Manifold.batch_hull([o_plen, o_D(p.y_round)]),
                                    Manifold.batch_hull([o_D(p.y_round), o_D(p.y_end)])], 0)
@@ -177,7 +183,7 @@ def build(P, modo="corte"):
     # ======================= ANEL (abraçadeira) =======================
     bore = p.D_c / 2 + 0.15
     sl_ro = bore + 4.0
-    fl_r = p.bolt_pcd / 2 + 6
+    fl_r = g["fl_r"]
     ring = cyl(fl_r, Pt, Pt + p.flange_t) + cyl(sl_ro, Pt, p.D_sb)
     ear_ang = 90.0
     ring = ring + box(sl_ro - 3, sl_ro + 12, -8, 8, Pt, p.D_sb).rotate([0, 0, ear_ang])
@@ -190,7 +196,7 @@ def build(P, modo="corte"):
     rh = []
     for k in range(4):
         ang = math.radians(45 + 90 * k)
-        x, y = p.bolt_pcd / 2 * math.cos(ang), p.bolt_pcd / 2 * math.sin(ang)
+        x, y = g["r_bolt"] * math.cos(ang), g["r_bolt"] * math.sin(ang)
         tx, ty = -math.sin(ang), math.cos(ang)
         rh.append(Manifold.batch_hull([cyl(1.7, Pt - 1, Pt + p.flange_t + 1, seg=32).translate([x + s * tx, y + s * ty, 0]) for s in (-1, 1)]))
         rh.append(Manifold.cylinder(2.6, 3.25, 3.25, 6).translate([x, y, Pt + p.flange_t - 2.5]))

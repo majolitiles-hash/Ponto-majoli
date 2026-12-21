@@ -1,11 +1,11 @@
-# Coletores de pó para rebarbadora Bosch GWS 7-125 (125 mm): corte a 45° e polimento
+# Coletores de pó para rebarbadora Bosch GWS 7-125: corte a 45° (disco Ø115) e polimento (prato M14 Ø100)
 
 São **dois coletores que trocam entre si**. Os dois usam o mesmo anel, o mesmo duto e o mesmo adaptador de mangueira. Para trocar, solte os 4 M3 do anel e os 3 M3 do duto.
 
 | Coletor | Para quê | Diferença |
 |---|---|---|
 | `coletor_corte45.stl` | disco diamantado, esquadria a 45° | setor aberto de 110°, parede 9 mm além do disco, lábio de 3,5 mm |
-| `coletor_polimento.stl` | prato de borracha Ø125 com lixas diamantadas de velcro | saia envolve prato e lixa e para 2 mm antes da face de trabalho; abertura de 70° no nariz para trabalhar borda e bisel |
+| `coletor_polimento.stl` | prato roscado M14 Ø100 com lixa Ø100 | saia envolve prato e lixa e para 2 mm antes da face de trabalho; lábio fecha até 3,3 mm do prato, e o anel acima vira câmara de sucção; abertura de 70° no nariz para borda e bisel |
 
 Nos dois, a janela de captação tem **boca em funil**: abre 2,5 mm a 45° no lado do disco.
 
@@ -46,7 +46,7 @@ O layout segue o produto do vídeo e do anúncio:
 | `D_hp` | **Polimento:** prato e lixa montados, da face da cabeça até a face da lixa | 45,0 |
 | `backer_t` | **Polimento:** espessura de prato + lixa na borda | 15,0 |
 
-**Margem crítica:** o duto passa a ~4 mm da cabeça. Se `head_halfw` passar de **~38 mm**, a verificação acusa colisão.
+**Margem crítica:** o duto passa a ~2,5 mm da cabeça. Se `head_halfw` passar de **~36,5 mm**, a verificação acusa colisão. Se o colar passar de ~53 mm, o duto encosta no anel e a janela precisa ser recalculada.
 
 ```
 pip install manifold3d trimesh numpy
