@@ -23,7 +23,7 @@ P = dict(
     # ============ MEDIR NA SUA MÁQUINA (valores atuais = estimativa) ============
     D_c   = 43.0,   # Ø do colar do veio — MEDIDO 43,00 (3 posições)
     D_sb  = 20.0,   # face da cabeça (encosto do colar) -> face traseira do disco montado
-    L_col = 12.0,   # comprimento útil do colar
+    L_col = 14.0,   # comprimento útil do colar — MEDIDO 14 (sem rasgo de codificação)
     head_halfw = 36.0,  # metade da largura da cabeça (caixa de engrenagens)
     motor_d    = 62.0,  # Ø do corpo do motor logo atrás da cabeça
     motor_zb   = 30.0,  # face traseira do disco -> parte de baixo do corpo do motor
