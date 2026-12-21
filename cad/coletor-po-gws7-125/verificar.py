@@ -2,19 +2,20 @@ import math, sys, numpy as np
 from manifold3d import Manifold
 from coletor import build, P, parse_args
 
-def run(P):
-    parts, g = build(P)
+def run(P, modo="corte"):
+    print(f"===== MODO: {modo} =====")
+    parts, g = build(P, modo)
     sh, du, ring, ad = parts["coletor"], parts["duto"], parts["anel"], parts["adaptador_montado"]
     R = []
     ok = lambda n, c, v="": R.append((n, bool(c), v))
     for n in ("coletor", "duto", "anel", "adaptador"):
         m = parts[n]
         ok(f"{n}: 1 sólido válido", len(m.decompose()) == 1 and m.status().name == "NoError", f"{m.volume()/1000:.1f} cm³")
-    blade = Manifold.cylinder(P["bt"], P["R_blade"], P["R_blade"], 256).translate([0, 0, -P["bt"]])
+    blade = Manifold.cylinder(g["tool1"] - g["tool0"], P["R_blade"], P["R_blade"], 256).translate([0, 0, g["tool0"]])
     allp = sh + du + ring
-    ok("folga disco -> qualquer peça >= 3 mm", allp.min_gap(blade, 20) >= 3.0, f"{allp.min_gap(blade, 20):.2f} mm")
-    path = Manifold.cylinder(80, P["R_blade"] + 0.5, P["R_blade"] + 0.5, 256).translate([0, 0, -80])
-    ok("disco sai pela frente sem desmontar nada", (allp ^ path).volume() < 1e-3)
+    ok("folga disco/prato -> qualquer peça >= 3 mm", allp.min_gap(blade, 20) >= 3.0, f"{allp.min_gap(blade, 20):.2f} mm")
+    path = Manifold.cylinder(80, P["R_blade"] + 0.5, P["R_blade"] + 0.5, 256).translate([0, 0, g["tool1"] - 80])
+    ok("disco/prato sai pela frente sem desmontar nada", (allp ^ path).volume() < 1e-3)
     pairs = [("coletor", "duto"), ("coletor", "anel"), ("duto", "anel"), ("duto", "adaptador_montado"), ("coletor", "adaptador_montado")]
     for a, b in pairs:
         v = (parts[a] ^ parts[b]).volume()
@@ -49,4 +50,5 @@ def run(P):
     return parts, g
 
 if __name__ == "__main__":
-    parse_args(sys.argv[1:]); run(P)
+    parse_args(sys.argv[1:])
+    run(P, "corte"); run(P, "polimento")

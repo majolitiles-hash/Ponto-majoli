@@ -28,6 +28,8 @@ P = dict(
     motor_d    = 62.0,  # Ø do corpo do motor logo atrás da cabeça
     motor_zb   = 30.0,  # face traseira do disco -> parte de baixo do corpo do motor
     bt    = 2.4,    # espessura do disco no aro
+    D_hp  = 45.0,   # [POLIMENTO] face da cabeça -> face de trabalho da lixa montada no prato <-- MEDIR
+    backer_t = 15.0,# [POLIMENTO] espessura do prato+lixa na borda (Ø125)               <-- MEDIR
     # ============ projeto ============
     R_blade = 62.5,
     clr_r   = 5.0,
@@ -46,21 +48,35 @@ P = dict(
     plen_h  = 16.0,   # altura interna da câmara sobre a janela
     y_round = -85.0, y_end = -118.0, spig_len = 28.0,
     bolt_pcd= 72.0,
+    # polimento
+    pol_open_from = 55.0, pol_open_to = 125.0,  # abertura de 70° no nariz p/ trabalhar a borda/bisel
+    pol_recess = 2.0,  # saia fica 2 mm atrás da face da lixa
+    pol_lip_in = 1.5,
 )
 SCREWS = [(55.0, 9.0), (36.0, -48.0), (40.0, -28.0)]   # M3 coletor<->duto
 
 
-def geo_of(p):
+def geo_of(p, modo="corte"):
     Pt = p.D_sb - p.L_ring
     R_i = p.R_blade + p.clr_r
-    z_f = -p.bt - p.front_ext
-    return dict(Pt=Pt, Pb=Pt - p.plate_t, R_i=R_i, R_o=R_i + p.t, R_lip=R_i - p.lip_in,
-                z_f=z_f, z_end=z_f - p.lip_in - 0.8, zc=Pt + 19.0)
+    if modo == "corte":
+        lip = p.lip_in
+        z_f = -p.bt - p.front_ext
+        z_end = z_f - lip - 0.8
+        tool = (-p.bt, 0.0)                          # disco: faixa z ocupada
+    else:
+        lip = p.pol_lip_in
+        z_pad = p.D_sb - p.D_hp                      # face de trabalho da lixa
+        z_end = z_pad + p.pol_recess
+        z_f = z_end + lip + 0.8
+        tool = (z_pad, z_pad + p.backer_t)
+    return dict(Pt=Pt, Pb=Pt - p.plate_t, R_i=R_i, R_o=R_i + p.t, R_lip=R_i - lip, lip=lip,
+                z_f=z_f, z_end=z_end, zc=Pt + 19.0, tool0=tool[0], tool1=tool[1])
 
 
-def build(P):
+def build(P, modo="corte"):
     p = type("p", (), P)
-    g = geo_of(p)
+    g = geo_of(p, modo)
     Pt, Pb, R_i, R_o, R_lip, z_f, z_end, zc = (g[k] for k in ("Pt", "Pb", "R_i", "R_o", "R_lip", "z_f", "z_end", "zc"))
     SEG = 180
     assert Pb >= 3.0, f"folga placa-disco {Pb:.1f} < 3 mm: reduza L_ring ou confira D_sb"
@@ -78,22 +94,28 @@ def build(P):
     outer = cyl(R_o, z_end, Pt)
     inner = Manifold.batch_boolean([
         cyl(R_i, z_f, Pb),
-        cyl(R_lip, z_f - p.lip_in, z_f + 0.01, R_i + 0.01),    # lábio chanfrado 45° (imprime sem suporte)
-        cyl(R_lip, z_end - 1, z_f - p.lip_in + 0.01)], 0)
+        cyl(R_lip, z_f - g["lip"], z_f + 0.01, R_i + 0.01),    # lábio chanfrado 45° (imprime sem suporte)
+        cyl(R_lip, z_end - 1, z_f - g["lip"] + 0.01)], 0)
     sh = outer - inner
     # setor aberto
-    sh = sh - (sector(p.open_from, p.open_to, -100, 100) - cyl(p.hub_r_open, -101, 101))
+    of, ot = (p.open_from, p.open_to) if modo == "corte" else (p.pol_open_from, p.pol_open_to)
+    sh = sh - (sector(of, ot, -100, 100) - cyl(p.hub_r_open, -101, 101))
     # janela de captação na placa
     win = box(p.open_x0, 200, -200, p.open_y0, Pb - 1, Pt + 1) ^ cyl(R_i - 0.01, Pb - 1, Pt + 1)
-    sh = sh - win
+    # boca em funil: janela abre 2.5 mm a 45° no lado do disco (imprime sem suporte)
+    fl = 2.5
+    funnel = Manifold.batch_hull([box(p.open_x0, 200, -200, p.open_y0, Pt - 0.01, Pt + 1),
+                                  box(p.open_x0 - fl, 200, -200, p.open_y0 + fl, Pb - 1, Pb - 1 + 0.01)]) ^ cyl(R_i - 0.01, Pb - 1.5, Pt + 1)
+    sh = sh - win - (funnel ^ box(-300, 300, -300, 300, Pb - 1, Pt - 1.0))
     # defletor ("dente") logo após a janela: rampa na zona frontal + barreira até a placa
-    rr0, rr1 = 64.5, R_i + 0.5
+    rr0, rr1 = (64.5 if modo == "corte" else 66.2), R_i + 0.5
+    zt = -5.5 if modo == "corte" else z_end + 0.4 * (Pb - z_end)
     def plank(a, z0, z1, r0):
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
         return Manifold.batch_hull([Manifold.cube([0.01, 0.01, z1 - z0]).translate([r * c, r * s, z0]) for r in (r0, rr1)])
-    ramp = Manifold.batch_hull([plank(-48, z_end, z_end + 0.3, rr0), plank(-56, z_end, -5.5, rr0)])
-    dam = Manifold.batch_hull([plank(-56, z_end, -5.5, rr0), plank(-59, z_end, -5.5, rr0)]) + \
-          Manifold.batch_hull([plank(-56, -5.5, Pb + 0.2, 65.6), plank(-59, -5.5, Pb + 0.2, 65.6)])
+    ramp = Manifold.batch_hull([plank(-48, z_end, z_end + 0.3, rr0), plank(-56, z_end, zt, rr0)])
+    dam = Manifold.batch_hull([plank(-56, z_end, zt, rr0), plank(-59, z_end, zt, rr0)]) + \
+          Manifold.batch_hull([plank(-56, zt, Pb + 0.2, 65.6 if modo == "corte" else 66.2), plank(-59, zt, Pb + 0.2, 65.6 if modo == "corte" else 66.2)])
     sh = sh + ((ramp + dam) ^ cyl(R_i + 0.3, z_end, Pt))
     # furo central + furos do anel (escareados do lado do disco)
     sh = sh - cyl(p.D_c / 2 + 1.0, -50, 50)
@@ -214,11 +236,13 @@ def parse_args(argv):
 
 if __name__ == "__main__":
     out = parse_args(sys.argv[1:])
+    pol, gp = build(P, "polimento")
     parts, g = build(P)
     print(json.dumps({k: round(v, 2) for k, v in g.items()}))
     Pt = g["Pt"]
-    # exporta já na orientação de impressão
-    to_tm(parts["coletor"].mirror([0, 0, 1]).translate([0, 0, Pt])).export(f"{out}/coletor.stl")   # face da máquina na mesa
+    # exporta já na orientação de impressão (face da máquina na mesa)
+    to_tm(parts["coletor"].mirror([0, 0, 1]).translate([0, 0, Pt])).export(f"{out}/coletor_corte45.stl")
+    to_tm(pol["coletor"].mirror([0, 0, 1]).translate([0, 0, Pt])).export(f"{out}/coletor_polimento.stl")
     to_tm(parts["duto"].translate([0, 0, -Pt])).export(f"{out}/duto.stl")
     to_tm(parts["anel"].translate([0, 0, -Pt])).export(f"{out}/anel.stl")
     to_tm(parts["adaptador"]).export(f"{out}/adaptador.stl")
